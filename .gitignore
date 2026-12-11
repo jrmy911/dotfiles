@@ -1,5 +1,6 @@
 .pi/agent/auth.json
 .pi/agent/sessions/
+.pi/agent/missions/
 .pi/agent/tmp/
 .pi/agent/run-history.jsonl
 .
