@@ -8,5 +8,6 @@ return {
   },
   config = function()
     vim.keymap.set('n', '<Leader>pv', ':Neotree toggle reveal<CR>')
+    vim.keymap.set('n', '<C-b>', ':Neotree focus <CR>')
   end
 }

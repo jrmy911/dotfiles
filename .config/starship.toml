@@ -1,21 +1,56 @@
+# bobthefish-style (Mitchell Hashimoto's fish prompt), Dracula colours.
+# Previous config: ~/.config/starship.toml.pre-bobthefish.bak
+#
+#  [!1][%1] ~/c/project  main 1a2b3c4 *…        2s  14:05:09
+#   flags    path          git (branch · sha · status)   right prompt
+#
+# Powerline arrow: U+E0B0 (). Needs a Nerd Font (JetBrainsMono NF is fine).
+
 add_newline = false
 
-format = "$directory$git_branch$git_status$character"
+# The path block closes itself outside a repo (directory.format); inside a repo
+# it stays open (repo_root_format) and the git block closes it. The git block is
+# a custom module so its colour can follow the repo state (see [custom.git_block]).
+format = "$status$jobs$directory${custom.git_block} "
+right_format = "$cmd_duration$time"
 
+# --- flags: last command failed / background jobs ---------------------------
+[status]
+disabled = false
+format = "[ !$status ](bold fg:#F8F8F2 bg:#FF5555)[](fg:#FF5555 bg:#44475A)"
+
+[jobs]
+number_threshold = 1
+symbol = "%"
+format = "[ $symbol$number ](bold fg:#F8F8F2 bg:#6272A4)[](fg:#6272A4 bg:#44475A)"
+
+# --- path: abbreviated parents, project name in bold ------------------------
 [directory]
-style = "#8999AA"
-format = "[$path]($style) "
-truncation_length = 3
+fish_style_pwd_dir_length = 1
+truncation_length = 1
+truncate_to_repo = true
+read_only = " "
+format = "[ $path ](fg:#F8F8F2 bg:#44475A)[$read_only](fg:#FF5555 bg:#44475A)[](fg:#44475A)"
+repo_root_style = "bold fg:#F8F8F2 bg:#44475A"
+repo_root_format = "[ $before_root_path](fg:#BFBFBF bg:#44475A)[$repo_root]($repo_root_style)[$path ](fg:#F8F8F2 bg:#44475A)[$read_only](fg:#FF5555 bg:#44475A)"
 
-[git_branch]
-symbol = "󰊢 "
-style = "#E0A568"
-format = "on [$symbol$branch]($style) "
+# --- git: one block whose colour follows the state ---------------------------
+# green = clean, red = uncommitted changes, yellow = only staged (bobthefish).
+# One `git status` call, rendered by ~/.config/starship/git-block.awk.
+[custom.git_block]
+command = "git status --porcelain=v2 --branch --show-stash 2>/dev/null | awk -f ~/.config/starship/git-block.awk"
+shell = ["sh"]
+require_repo = true
+when = true
+unsafe_no_escape = true
+format = "$output"
 
-[git_status]
-style = "#98A0AE"
-format = "[($all_status$ahead_behind )]($style)"
+# --- right prompt: duration + time ------------------------------------------
+[cmd_duration]
+min_time = 2_000
+format = "[$duration ](fg:#6272A4)"
 
-[character]
-success_symbol = "[󰄾](bold #E37B66) " 
-error_symbol = "[󰄾](bold #CB886D) "
+[time]
+disabled = false
+time_format = "%H:%M:%S"
+format = "[$time](fg:#6272A4)"

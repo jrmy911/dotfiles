@@ -1,42 +1,8 @@
+# Disable fish's default "Welcome to fish" greeting.
+set -g fish_greeting
+
 if status is-interactive
-    function tmux_project_picker
-        if set -q TMUX
-            command tmux display-popup \
-                -E \
-                -e TMUX_PROJECT_FZF_HEIGHT=100% \
-                -w 85% \
-                -h 75% \
-                -d '#{pane_current_path}' \
-                -T ' Projects ' \
-                "$HOME/.local/bin/tmux-project"
-        else
-            command env \
-                TMUX_PROJECT_FZF_HEIGHT=75% \
-                $HOME/.local/bin/tmux-project
-        end
-        commandline -f repaint
-    end
-
-    bind \cp tmux_project_picker
-
-    function github_picker_popup
-        if set -q TMUX
-            command tmux display-popup \
-                -E \
-                -e PICKER_FZF_HEIGHT=100% \
-                -w 90% \
-                -h 80% \
-                -d '#{pane_current_path}' \
-                -T ' GitHub ' \
-                'fish -c github_picker'
-        else
-            set -lx PICKER_FZF_HEIGHT 80%
-            github_picker
-        end
-        commandline -f repaint
-    end
-    bind \cg github_picker_popup
-
+    # Replace Fish's clear-screen binding with an Azure tenant login picker.
     function azure_login_picker_popup
         if set -q TMUX
             command tmux display-popup \
@@ -54,36 +20,11 @@ if status is-interactive
         commandline -f repaint
     end
     bind \cl azure_login_picker_popup
-
-    function onepassword_picker_popup
-        if set -q TMUX
-            command tmux display-popup \
-                -E \
-                -e PICKER_FZF_HEIGHT=100% \
-                -w 80% \
-                -h 70% \
-                -d '#{pane_current_path}' \
-                -T ' 1Password ' \
-                'fish -c opfzf'
-        else
-            set -lx PICKER_FZF_HEIGHT 65%
-            opfzf
-        end
-        commandline -f repaint
-    end
-    bind \co onepassword_picker_popup
 end
 
 fish_add_path $HOME/.cargo/bin
 fish_add_path $HOME/.local/bin
 fish_add_path $HOME/go/bin/
-
-function fish_greeting
-    if status is-interactive
-      and not set -q NO_FASTFETCH
-      fastfetch
-    end
-end
 
 starship init fish | source
 zoxide init fish | source
@@ -91,4 +32,9 @@ zoxide init fish | source
 test -s ~/.config/envman/load.fish; and source ~/.config/envman/load.fish
 
 eval "$(keychain add id_ecdsa --eval --quiet)"
-set SSH_AUTH_SOCK /home/jrmy/.keychain/g_fxSV4X.s
+
+# Pi
+fish_add_path "/home/fedora/.pi/agent/bin"
+
+# Added by the Hunk installer (https://hunk.dev)
+fish_add_path '/home/fedora/.hunk/bin'

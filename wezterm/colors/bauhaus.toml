@@ -1,0 +1,56 @@
+[colors]
+ansi = [
+	'#161B22',
+	'#C0704F',
+	'#6F999C',
+	'#E7A46F',
+	'#5E738B',
+	'#8D758F',
+	'#759496',
+	'#EAEFF5',
+]
+background = '#101318'
+brights = [
+	'#3A3F4C',
+	'#E06C55',
+	'#7B9B9F',
+	'#E0A568',
+	'#6C7C82',
+	'#A3ADA7',
+	'#7B9B9F',
+	'#FFFFFF',
+]
+cursor_bg = '#E37B66'
+cursor_border = '#E37B66'
+cursor_fg = '#101318'
+foreground = '#EAEFF5'
+selection_bg = '#2B3040'
+selection_fg = '#EAEFF5'
+
+[colors.indexed]
+
+[colors.tab_bar]
+background = '#0C0F14'
+
+[colors.tab_bar.active_tab]
+bg_color = '#101318'
+fg_color = '#EAEFF5'
+
+[colors.tab_bar.inactive_tab]
+bg_color = '#0C0F14'
+fg_color = '#3A3F4C'
+
+[colors.tab_bar.inactive_tab_hover]
+bg_color = '#161B22'
+fg_color = '#EAEFF5'
+
+[colors.tab_bar.new_tab]
+bg_color = '#0C0F14'
+fg_color = '#3A3F4C'
+
+[colors.tab_bar.new_tab_hover]
+bg_color = '#161B22'
+fg_color = '#EAEFF5'
+
+[metadata]
+name = 'Bauhaus'
