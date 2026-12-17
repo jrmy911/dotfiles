@@ -141,5 +141,8 @@ client.focused_inactive $secondary_bg    $secondary_bg    $text_secondary  $seco
 client.unfocused        $primary_bg      $primary_bg      $text_dim        $primary_bg      $primary_bg
 client.urgent           $error           $error           $text_primary    $error           $error
 
+# Bitwarden provides the SSH agent (git push, ssh); start it with the session
+exec flatpak run com.bitwarden.desktop
+
 # [bw-notify] DMS notification when Bitwarden asks for attention (SSH approval)
 exec_always ~/.config/sway/scripts/bw-urgent-notify.sh
