@@ -80,6 +80,13 @@ printf '%s\n' '[Desktop Entry]' 'Name=SwayFX (Bauhaus)' \
   "Exec=\"$HOME/.local/bin/swayfx\"" "TryExec=$HOME/.local/bin/swayfx" \
   'Type=Application' 'DesktopNames=sway;wlroots' > "$session"
 "$prefix/bin/sway" --version
-if [[ -f "$HOME/.config/swayfx/config" ]]; then "$HOME/.local/bin/swayfx" --validate; fi
-printf '\nTo register with Ly, run:\n  sudo install -m 644 "%s" /usr/share/wayland-sessions/swayfx.desktop\n' "$session"
-printf 'Save your work and reboot to refresh Ly, then select SwayFX (Bauhaus).\n'
+# The launcher needs this file; without it sway crashes right after login.
+# Only install when missing so local edits are kept (apply-desktop syncs changes).
+cfg="$HOME/.config/swayfx/config"
+if [[ ! -f "$cfg" ]]; then
+  install -D -m 644 "$repo/.config/swayfx/config" "$cfg"
+  echo ".config/swayfx/config -> $cfg"
+fi
+"$HOME/.local/bin/swayfx" --validate
+printf '\nTo register with the login screen (greetd), run:\n  sudo install -m 644 "%s" /usr/share/wayland-sessions/swayfx.desktop\n' "$session"
+printf 'Save your work, log out, then select SwayFX (Bauhaus).\n'

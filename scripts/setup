@@ -16,9 +16,9 @@ usage() {
     '  --skip-packages           Do not upgrade/install packages from pacman.txt' \
     '  --skip-flatpaks           Skip Flathub apps (Bitwarden, Zen, Spotify)' \
     '  --skip-dms                Skip DMS config, plugins and greetd login screen' \
-    '  --skip-swayfx             Skip the SwayFX build and Ly session registration' \
+    '  --skip-swayfx             Skip the SwayFX build and login session registration' \
     '  --skip-firefox            Leave Firefox untouched' \
-    '  --skip-session            Build SwayFX without registering it with Ly' \
+    '  --skip-session            Build SwayFX without registering it as a login session' \
     '  --firefox-profile PATH    Use an existing Firefox profile explicitly' \
     '  -h, --help                Show this help' \
     '' \
@@ -135,7 +135,7 @@ else
     printf 'Bitwarden: log in, then enable Settings > "Enable SSH agent" (fish picks up its socket).\n'
   fi
   if "$session"; then
-    printf 'Save your work and reboot when ready; select SwayFX (Bauhaus) in Ly.\n'
+    printf 'Save your work and reboot when ready; select SwayFX (Bauhaus) on the login screen.\n'
   fi
   printf 'No applications were restarted, services enabled, or reboot performed.\n'
 fi
