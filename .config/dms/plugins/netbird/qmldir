@@ -1,0 +1,4 @@
+singleton NetbirdService 1.0 NetbirdService.qml
+NetbirdPanel 1.0 NetbirdPanel.qml
+NetbirdWidget 1.0 NetbirdWidget.qml
+NetbirdSettings 1.0 NetbirdSettings.qml

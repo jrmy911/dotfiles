@@ -1,0 +1,17 @@
+{
+    "$schema": "https://github.com/AvengeMedia/DankMaterialShell/raw/refs/heads/master/PLUGINS/plugin-schema.json",
+    "id": "netbird",
+    "name": "NetBird",
+    "description": "NetBird mesh VPN status: connect/disconnect, peer list with direct/relayed state and latency, copy peer IPs. Works as a bar widget and a Control Center tile.",
+    "version": "0.1.0",
+    "author": "jrmy911",
+    "license": "MIT",
+    "type": "widget",
+    "capabilities": ["dankbar-widget", "control-center"],
+    "component": "./NetbirdWidget.qml",
+    "icon": "vpn_lock",
+    "settings": "./NetbirdSettings.qml",
+    "requires_dms": ">=2.1.0",
+    "dependencies": ["netbird"],
+    "permissions": ["settings_read", "settings_write", "process"]
+}

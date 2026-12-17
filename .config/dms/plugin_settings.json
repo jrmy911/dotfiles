@@ -9,5 +9,8 @@
   },
   "deviceBatteries": {
     "enabled": true
+  },
+  "netbird": {
+    "enabled": true
   }
 }

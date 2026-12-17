@@ -169,6 +169,10 @@
           "id": "battery",
           "enabled": false
         },
+        {
+          "id": "netbird",
+          "enabled": true
+        },
         "controlCenterButton",
         {
           "id": "powerMenuButton",

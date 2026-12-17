@@ -11,12 +11,14 @@ esac
 
 dest="$HOME/.config/dms"
 files=(settings.json plugin_settings.json plugins.lock.json)
-# Custom/registry themes referenced by settings.json (customThemeFile)
-if [[ -d "$repo/.config/dms/themes" ]]; then
+# Custom/registry themes referenced by settings.json (customThemeFile),
+# and local plugins that are not in the registry (registry ones come from plugins.lock.json)
+for dir in themes plugins; do
+  [[ -d "$repo/.config/dms/$dir" ]] || continue
   while IFS= read -r -d '' src; do
     files+=("${src#"$repo/.config/dms/"}")
-  done < <(find "$repo/.config/dms/themes" -type f -print0 | sort -z)
-fi
+  done < <(find "$repo/.config/dms/$dir" -type f -print0 | sort -z)
+done
 pkgbuild="$repo/packages/dms-greeter/PKGBUILD"
 want="$(sed -n 's/^pkgver=//p' "$pkgbuild")-$(sed -n 's/^pkgrel=//p' "$pkgbuild")"
 have="$(pacman -Q dms-greeter 2>/dev/null | cut -d' ' -f2)"
