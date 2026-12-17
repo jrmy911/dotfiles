@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Install desktop apps from Flathub (system-wide, like the current machine).
+set -euo pipefail
+
+apps=(
+  com.bitwarden.desktop   # password manager + SSH agent (see setup notes)
+  app.zen_browser.zen     # browser ($browser in sway config)
+  com.spotify.Client
+)
+
+dry_run=false
+case "${1:-}" in
+  --dry-run) dry_run=true ;;
+  --help|-h) echo "Usage: $0 [--dry-run]"; exit 0 ;;
+  '') ;;
+  *) echo "Unknown option: $1" >&2; exit 1 ;;
+esac
+
+if "$dry_run"; then
+  echo "Would add the flathub remote (system) and install: ${apps[*]}"
+  exit 0
+fi
+
+command -v flatpak >/dev/null || { echo 'flatpak is not installed (it is in pacman.txt)' >&2; exit 1; }
+sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+sudo flatpak install --system --noninteractive -y flathub "${apps[@]}"

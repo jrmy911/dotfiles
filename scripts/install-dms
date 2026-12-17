@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+dry_run=false
+case "${1:-}" in
+  --dry-run) dry_run=true ;;
+  --help|-h) echo "Usage: $0 [--dry-run]"; exit 0 ;;
+  '') ;;
+  *) echo "Unknown option: $1" >&2; exit 1 ;;
+esac
+
+dest="$HOME/.config/dms"
+files=(settings.json plugin_settings.json plugins.lock.json)
+pkgbuild="$repo/packages/dms-greeter/PKGBUILD"
+want="$(sed -n 's/^pkgver=//p' "$pkgbuild")-$(sed -n 's/^pkgrel=//p' "$pkgbuild")"
+have="$(pacman -Q dms-greeter 2>/dev/null | cut -d' ' -f2)"
+
+if "$dry_run"; then
+  if [[ "$have" == "$want" ]]; then
+    echo "dms-greeter $want already installed"
+  else
+    echo "makepkg -si packages/dms-greeter (dms-greeter ${have:-none} -> $want)"
+  fi
+  for f in "${files[@]}"; do echo ".config/dms/$f -> $dest/$f"; done
+  echo "dms plugins restore $dest/plugins.lock.json"
+  echo "sudo dms-greeter enable -y"
+  echo "sudo install -m 644 etc/greetd/config.toml /etc/greetd/config.toml"
+  echo "dms-greeter sync -y"
+  echo "sudo systemctl enable greetd"
+  exit 0
+fi
+
+command -v dms >/dev/null || { echo 'dms missing (dux-shell is in pacman.txt)' >&2; exit 1; }
+
+if [[ "$have" != "$want" ]]; then
+  build=$(mktemp -d)
+  cp "$pkgbuild" "$build/PKGBUILD"
+  (cd "$build" && makepkg -si --needed --noconfirm)
+  rm -rf "$build"
+fi
+
+backup=''
+for f in "${files[@]}"; do
+  if [[ -f "$dest/$f" ]] && cmp -s "$repo/.config/dms/$f" "$dest/$f"; then continue; fi
+  if [[ -f "$dest/$f" ]]; then
+    if [[ -z "$backup" ]]; then
+      mkdir -p "$HOME/.local/state/dotfiles/backups"
+      backup=$(mktemp -d "$HOME/.local/state/dotfiles/backups/dms-XXXXXXXX")
+    fi
+    cp -a "$dest/$f" "$backup/$f"
+  fi
+  install -D -m 644 "$repo/.config/dms/$f" "$dest/$f"
+  echo ".config/dms/$f -> $dest/$f"
+done
+[[ -z "$backup" ]] || echo "Previous DMS files backed up to $backup"
+
+dms plugins restore "$dest/plugins.lock.json"
+
+sudo dms-greeter enable -y
+if ! cmp -s "$repo/etc/greetd/config.toml" /etc/greetd/config.toml; then
+  sudo cp -a /etc/greetd/config.toml "/etc/greetd/config.toml.dotfiles-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+  sudo install -m 644 "$repo/etc/greetd/config.toml" /etc/greetd/config.toml
+fi
+dms-greeter sync -y
+sudo systemctl enable greetd
+
+echo 'DMS installed. Log out (or reboot) to get the DMS greeter; nothing was restarted.'

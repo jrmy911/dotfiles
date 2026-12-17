@@ -10,11 +10,13 @@
 DS_Store
 Thumbs.db
 
-.config/clipse/*
-!.config/clipse/config.json
-!.config/clipse/custom_theme.json
-
 *.bak
 *.swp
 *.swo
 *~
+
+# fish universal variables are machine state, not config
+.config/fish/fish_variables
+
+# herdr-app: generated type declarations
+gpui-kit.d.ts

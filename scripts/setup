@@ -3,7 +3,8 @@ set -Eeuo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 dry_run=false
 packages=true
-local_packages=true
+flatpaks=true
+dms=true
 swayfx=true
 firefox=true
 session=true
@@ -13,7 +14,8 @@ usage() {
     "Usage: $0 [options]" \
     '  --dry-run                 Print the plan without running commands or sudo' \
     '  --skip-packages           Do not upgrade/install packages from pacman.txt' \
-    '  --skip-local-packages     Skip the vendored Clipse and 1Password CLI builds' \
+    '  --skip-flatpaks           Skip Flathub apps (Bitwarden, Zen, Spotify)' \
+    '  --skip-dms                Skip DMS config, plugins and greetd login screen' \
     '  --skip-swayfx             Skip the SwayFX build and Ly session registration' \
     '  --skip-firefox            Leave Firefox untouched' \
     '  --skip-session            Build SwayFX without registering it with Ly' \
@@ -30,7 +32,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=true ;;
     --skip-packages) packages=false ;;
-    --skip-local-packages) local_packages=false ;;
+    --skip-flatpaks) flatpaks=false ;;
+    --skip-dms) dms=false ;;
     --skip-swayfx) swayfx=false ;;
     --skip-firefox) firefox=false ;;
     --skip-session) session=false ;;
@@ -52,13 +55,16 @@ export PATH="$HOME/.local/bin:$PATH"
 
 if ! "$dry_run"; then
   [[ $EUID -ne 0 ]] || die 'Do not run setup with sudo; it would install user files into root HOME.'
-  for script in apply-desktop install-yt-x install-kitten install-mandible; do
+  for script in apply-desktop install-kitten install-mandible; do
     [[ -x "$repo/scripts/$script" ]] || die "Missing executable: scripts/$script"
   done
-  if "$local_packages"; then
-    [[ -x "$repo/scripts/install-local-packages" ]] || die 'Missing scripts/install-local-packages'
+  if "$flatpaks"; then
+    [[ -x "$repo/scripts/install-flatpaks" ]] || die 'Missing scripts/install-flatpaks'
   fi
-  if "$packages" || "$session" || "$local_packages"; then
+  if "$dms"; then
+    [[ -x "$repo/scripts/install-dms" ]] || die 'Missing scripts/install-dms'
+  fi
+  if "$packages" || "$session" || "$flatpaks" || "$dms"; then
     command -v sudo >/dev/null || die 'sudo is required for packages/session registration'
   fi
   if "$packages"; then
@@ -109,10 +115,10 @@ if "$packages"; then
   printf '\n[%s] sudo pacman -Syu --needed - < %q\n' "$step" "$repo/pacman.txt"
   if ! "$dry_run"; then sudo pacman -Syu --needed - < "$repo/pacman.txt"; fi
 fi
-if "$local_packages"; then run "$repo/scripts/install-local-packages"; fi
+if "$flatpaks"; then run "$repo/scripts/install-flatpaks"; fi
 run "$repo/scripts/apply-desktop"
+if "$dms"; then run "$repo/scripts/install-dms"; fi
 if "$swayfx"; then run "$repo/scripts/install-swayfx"; fi
-run "$repo/scripts/install-yt-x"
 run "$repo/scripts/install-kitten"
 run "$repo/scripts/install-mandible"
 if "$firefox"; then run "$repo/scripts/install-firefox-theme" "${firefox_args[@]}"; fi
@@ -125,6 +131,9 @@ if "$dry_run"; then
 else
   printf '\nSetup complete. Backups: ~/.local/state/dotfiles/backups/\n'
   printf 'Check your monitor settings and install GeistMono Nerd Font if missing.\n'
+  if "$flatpaks"; then
+    printf 'Bitwarden: log in, then enable Settings > "Enable SSH agent" (fish picks up its socket).\n'
+  fi
   if "$session"; then
     printf 'Save your work and reboot when ready; select SwayFX (Bauhaus) in Ly.\n'
   fi

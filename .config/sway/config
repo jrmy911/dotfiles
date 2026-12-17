@@ -6,28 +6,18 @@ set $up k
 set $right l
 
 set $term ghostty
-set $menu rofi -show drun
-set $browser firefox
-set $music subtui
-set $mail aerc
-set $pw 1password
+set $menu dms ipc call spotlight toggle
+set $browser app.zen_browser.zen
 
-output * bg ~/assets/wallhaven-3q2zdd.jpg fill
+exec dms ipc call wallpaper set ~/assets/wallhaven-3q2zdd.jpg
+output DP-5 resolution 5120x2880@70.000Hz position 1920 0
+output DP-5 scale 2.0
+focus output DP-5
 
-output eDP-1 resolution 1920x1080@60.002Hz position 0 0
-output eDP-1 scale 1.25
-output DP-2 resolution 5120x2880@70.000Hz position 1920 0
-output DP-2 scale 2.0
-focus output DP-2
+exec dms run
 
 exec swayidle -w \
-  timeout 300 'swaylock -f -c 000000' \
-  timeout 600 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' \
-  before-sleep 'swaylock -f -c 000000'
-
-exec wl-paste -t text --watch clipman store --no-persist
-exec mako
-exec clipse -listen                                                                       
+  before-sleep 'dms ipc call lock lock'
 
 set $laptop eDP-1
 bindswitch --reload --locked lid:on output $laptop disable
@@ -36,30 +26,17 @@ bindswitch --reload --locked lid:off output $laptop enable
 bindsym $mod+Return exec $term
 bindsym $mod+Shift+q kill
 bindsym $mod+d exec $menu
-bindsym $mod+e exec $term --title=yazi -e yazi
 bindsym $mod+b exec $browser
-bindsym $mod+m exec $term --title=$mail -e $mail
-bindsym $mod+n exec $term -e $music
-bindsym $mod+shift+space exec env NO_FASTFETCH=1 ghostty --class=com.jrmy.taskQuickAdd --title=task -e ~/.local/bin/add-task
-bindsym $mod+Shift+t exec env NO_FASTFETCH=1 ghostty --class=com.jrmy.taskList --title=Tasks -e ~/.local/bin/list-tasks
-bindsym $mod+p exec $pw
-bindsym $mod+Shift+B exec $term --title=bluetui -e bluetui
-bindsym $mod+Shift+V exec $term --title=clipse -e clipse                               
+
+bindsym $mod+Shift+V exec dms ipc call clipboard toggle
+bindsym $mod+Shift+n exec dms ipc call notifications toggle
+bindsym $mod+comma exec dms ipc call settings toggle
+bindsym $mod+Escape exec dms ipc call lock lock
 
 floating_modifier $mod normal
 
 bindsym $mod+Shift+c reload
-bindsym $mod+Shift+e exec swaynag -t warning -m 'You pressed the exit shortcut. Do you really want to exit sway? This will end your Wayland session.' -B 'Yes, exit sway' 'swaymsg exit'
-
-for_window {
-  [title="clipse"] floating enable, move position center, resize set 50ppt 50ppt 
-  [title="yazi"] floating enable, move position center, resize set 70ppt 70ppt 
-  [title="bluetui"] floating enable, move position center, resize set 40ppt 60ppt 
-  [title="aerc"] floating enable, move position center, resize set 70ppt 70ppt 
-  [app_id="^com\.jrmy\.taskQuickAdd$"] floating enable, move position center, resize set 60ppt 35ppt
-  [app_id="^com\.jrmy\.taskList$"] floating enable, move position center, resize set 80ppt 70ppt
-  [app_id="com.onepassword.OnePassword"] floating enable, move position center, resize set 70ppt 60ppt 
-}
+bindsym $mod+Shift+e exec dms ipc call powermenu toggle
 
 gaps inner 6
 gaps outer 1
@@ -127,19 +104,21 @@ bindsym Escape mode "default"
 
 default_border pixel 2
 
-# --- Audio Control with Mako Notification ---
-bindsym --locked XF86AudioMute exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle && notify-send -e -h string:x-canonical-private-synchronous:volume -a "System" "Muted/Unmuted" -t 2000
+# --- Audio and screenshots through DMS (shows its own on-screen display) ---
+bindsym --locked XF86AudioMute exec dms ipc call audio mute
+bindsym --locked XF86AudioLowerVolume exec dms ipc call audio decrement 5
+bindsym --locked XF86AudioRaiseVolume exec dms ipc call audio increment 5
+bindsym Print exec dms screenshot region
+bindsym Shift+Print exec grim
 
-bindsym --locked XF86AudioLowerVolume exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- && notify-send -e -h string:x-canonical-private-synchronous:volume -h int:value:"$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print $2*100}')" -a "System" "Volume" -t 2000
-
-bindsym --locked XF86AudioRaiseVolume exec wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ && notify-send -e -h string:x-canonical-private-synchronous:volume -h int:value:"$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print $2*100}')" -a "System" "Volume" -t 2000
-bindsym Print exec grim
-
-bar {
-	swaybar_command waybar
-}
+# DMS: its bar replaces waybar
+# bar {
+# 	swaybar_command waybar
+# }
 
 include /etc/sway/config.d/*
+# Your workspaces file was never included before. Adjust the path if it lives elsewhere.
+include ~/.config/sway/workspaces
 
 set $primary_bg       #101318
 set $secondary_bg     #161B22
@@ -161,3 +140,6 @@ client.focused          $tertiary_bg     $secondary_bg    $text_primary    $tert
 client.focused_inactive $secondary_bg    $secondary_bg    $text_secondary  $secondary_bg    $secondary_bg
 client.unfocused        $primary_bg      $primary_bg      $text_dim        $primary_bg      $primary_bg
 client.urgent           $error           $error           $text_primary    $error           $error
+
+# [bw-notify] DMS notification when Bitwarden asks for attention (SSH approval)
+exec_always ~/.config/sway/scripts/bw-urgent-notify.sh

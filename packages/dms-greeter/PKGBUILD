@@ -1,0 +1,47 @@
+# Local, self-maintained package (not from the AUR).
+# Built from the upstream v2.1.2 release, pinned to exact commits.
+#
+# v2.1.2 is pure Go (no CGO) and runs Arch's own `quickshell` package (`qs`)
+# for the UI, so Qt updates do NOT require rebuilding this package.
+#
+# To update: change pkgver + _commit (git ls-remote <url> refs/tags/vX.Y.Z),
+# then run `makepkg -si` again.
+
+pkgname=dms-greeter
+pkgver=2.1.2
+pkgrel=1
+pkgdesc='greetd login screen with the Dux Shell aesthetic (local build)'
+arch=(x86_64)
+url='https://github.com/duxlabs-dev/dux-greeter'
+license=(MIT)
+depends=(greetd quickshell)
+makedepends=(git go)
+optdepends=('sway: compositor used to host the greeter')
+_commit=c1e6a0352d56a4ef169edffedf04361d0b9d0550   # tag v2.1.2
+source=("dux-greeter::git+$url.git#commit=$_commit"
+        'dux-qml-common::git+https://github.com/duxlabs-dev/dux-qml-common.git')
+sha256sums=('SKIP' 'SKIP')
+
+prepare() {
+	cd dux-greeter
+	# Use the dux-qml-common clone fetched by makepkg, at the commit v2.1.2 pins.
+	git submodule init
+	git config submodule.dank-qml-common.url "$srcdir/dux-qml-common"
+	git -c protocol.file.allow=always submodule update
+}
+
+build() {
+	cd dux-greeter/core
+	export GOPATH="$srcdir/gopath"
+	export GOFLAGS='-modcacherw -trimpath'
+	make build completions VERSION="$pkgver" COMMIT="${_commit:0:8}"
+}
+
+package() {
+	cd dux-greeter/core
+	install -Dm755 bin/dms-greeter "$pkgdir/usr/bin/dms-greeter"
+	install -Dm644 bin/completions/dms-greeter "$pkgdir/usr/share/bash-completion/completions/dms-greeter"
+	install -Dm644 bin/completions/_dms-greeter "$pkgdir/usr/share/zsh/site-functions/_dms-greeter"
+	install -Dm644 bin/completions/dms-greeter.fish "$pkgdir/usr/share/fish/vendor_completions.d/dms-greeter.fish"
+	install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
