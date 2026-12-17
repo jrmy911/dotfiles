@@ -11,6 +11,12 @@ esac
 
 dest="$HOME/.config/dms"
 files=(settings.json plugin_settings.json plugins.lock.json)
+# Custom/registry themes referenced by settings.json (customThemeFile)
+if [[ -d "$repo/.config/dms/themes" ]]; then
+  while IFS= read -r -d '' src; do
+    files+=("${src#"$repo/.config/dms/"}")
+  done < <(find "$repo/.config/dms/themes" -type f -print0 | sort -z)
+fi
 pkgbuild="$repo/packages/dms-greeter/PKGBUILD"
 want="$(sed -n 's/^pkgver=//p' "$pkgbuild")-$(sed -n 's/^pkgrel=//p' "$pkgbuild")"
 have="$(pacman -Q dms-greeter 2>/dev/null | cut -d' ' -f2)"
@@ -47,6 +53,7 @@ for f in "${files[@]}"; do
       mkdir -p "$HOME/.local/state/dotfiles/backups"
       backup=$(mktemp -d "$HOME/.local/state/dotfiles/backups/dms-XXXXXXXX")
     fi
+    mkdir -p "$(dirname "$backup/$f")"
     cp -a "$dest/$f" "$backup/$f"
   fi
   install -D -m 644 "$repo/.config/dms/$f" "$dest/$f"

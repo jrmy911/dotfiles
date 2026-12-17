@@ -1,11 +1,13 @@
 {
-  "dankSoftwareDepot": {
-    "enabled": true
-  },
-  "dankscale": {
-    "enabled": true
-  },
   "dankKDEConnect": {
+    "enabled": true,
+    "selectedDeviceId": "e0782756_6fde_4cd4_b537_fa7d1262ef1f",
+    "preferredDeviceId": "e0782756_6fde_4cd4_b537_fa7d1262ef1f"
+  },
+  "archUpdates": {
+    "enabled": true
+  },
+  "deviceBatteries": {
     "enabled": true
   }
 }

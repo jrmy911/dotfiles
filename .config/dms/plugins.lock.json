@@ -1,18 +1,18 @@
 {
   "lockfileVersion": 1,
   "plugins": {
+    "archUpdates": {
+      "repo": "https://github.com/hbouttev/dms-arch-updates",
+      "commit": "ccb440a4696855b9d0b7f2a03554a295c3e5197c"
+    },
     "dankKDEConnect": {
       "repo": "https://github.com/duxlabs-dev/dux-plugins",
       "path": "DankKDEConnect",
-      "commit": "4a7947c7b9633ae5c3875bf16f02914c3fceecf4"
+      "commit": "8721d2b15303006a670d24ea4f92d50bf601260c"
     },
-    "dankSoftwareDepot": {
-      "repo": "https://github.com/vinceecniv/DuxSoftwareDepot",
-      "commit": "d2f6ac2357fec4f492c70aec58394d1250843e37"
-    },
-    "dankscale": {
-      "repo": "https://github.com/dwright134/dms-dankscale",
-      "commit": "d3f09cd4088809a9f28b016742befea2c1e1a8cc"
+    "deviceBatteries": {
+      "repo": "https://github.com/joshii-h/dms-device-batteries",
+      "commit": "6c32c83049f227ca171cfc895d7268f469a0f61c"
     }
   }
 }
