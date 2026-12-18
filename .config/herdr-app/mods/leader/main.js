@@ -30,6 +30,7 @@ const BINDINGS = [
   [")", "next space", "space.next", {}],
   ["$", "rename space", "space.rename", {}],
   ["s", "go to…", "mod.open", { name: "picker" }],
+  ["w", "switch space", "mod.open", { name: "picker" }],
   ["?", "help", "app.help", {}],
 ];
 for (let i = 1; i <= 9; i++) BINDINGS.push([String(i), `tab ${i}`, "tab.select", { index: i }]);
