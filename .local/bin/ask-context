@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Open files in leaf beside this agent's own Rex pane, each at a given text,
+# so Jeremy sees what a question is about. Prints one block ID per file.
+#
+#   ask-context FILE TEXT [FILE TEXT]...   open; the first right, the rest below it
+#   ask-context --close                    close what this agent opened
+#   ask-context --check                    for hooks, before a question: exit 2
+#                                          and say what to do when nothing is
+#                                          open, but only once per question
+#
+# TEXT is searched as leaf shows it: a heading without its #, no ** or `.
+# Hooked in by ~/.pi/agent/extensions/ask-context.ts and ~/.claude/settings.json.
+set -euo pipefail
+if [ -z "${REX_BLOCK:-}" ]; then
+  case ${1:-} in --*) exit 0 ;; esac # hooks do nothing outside Rex
+  echo "ask-context: not in Rex" >&2
+  exit 1
+fi
+state=${XDG_RUNTIME_DIR:-/tmp}/ask-context-$(id -u)
+mkdir -p -m 700 "$state"
+panes=$state/${REX_BLOCK#block:}.panes told=$state/${REX_BLOCK#block:}.told
+
+close_panes() {
+  [ -f "$panes" ] || return 0
+  while read -r b; do rex block close "$b" >/dev/null 2>&1 || true; done <"$panes"
+  rm -f "$panes"
+}
+
+case ${1:-} in
+--close)
+  close_panes
+  exit 0
+  ;;
+--check)
+  if [ -s "$panes" ] || [ -f "$told" ]; then
+    rm -f "$told"
+    exit 0
+  fi
+  touch "$told"
+  cat >&2 <<'MSG'
+Not asked yet. First show Jeremy what this question is about, beside your pane:
+  ask-context <plan.md> "<text in that part>" <file> "<text in the code>"
+Then ask again, and say in the question which pane shows what. The panes close after the answer.
+If there is nothing relevant to show, ask again right away.
+MSG
+  exit 2
+  ;;
+esac
+if [ $# -lt 2 ] || [ $(($# % 2)) -ne 0 ]; then
+  echo "usage: ask-context FILE TEXT [FILE TEXT]... | --close | --check" >&2
+  exit 2
+fi
+for ((i = 1; i <= $#; i += 2)); do
+  [ -f "${!i}" ] || { echo "ask-context: no such file: ${!i}" >&2; exit 1; }
+done
+close_panes
+anchor=$REX_BLOCK side=right
+while [ $# -gt 0 ]; do
+  file=$(realpath -- "$1") text=$2
+  shift 2
+  b=$(rex split -b "$anchor" --split=$side --focus=false --label "$(basename -- "$file")" --json -- leaf "$file" | jq -er '.block_ids[0]')
+  echo "$b" | tee -a "$panes"
+  for _ in $(seq 50); do # until leaf has drawn the file
+    [ -n "$(rex capture -b "$b" --trim 2>/dev/null | tr -d '[:space:]')" ] && break
+    sleep 0.1
+  done
+  sleep 0.5
+  rex send -b "$b" f; sleep 0.3
+  rex send -b "$b" "$text"; sleep 0.3
+  rex send-key -b "$b" enter
+  anchor=$b side=below
+done

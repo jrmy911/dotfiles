@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Run handoffs in Rex. Jeremy talks only to the orchestrator, and the agents
+# talk only to the orchestrator too.
+#
+#   handoff start NAME WORKTREE HANDOFF.md BASE_BRANCH
+#       for the orchestrator: start an agent in its own tab, its diff beside
+#       it. It gets no ask_questions tool. Prints the agent's block ID.
+#   handoff report "MESSAGE"
+#       for the agent: send the orchestrator a question, an update or "done".
+#       (--as NAME --to BLOCK, when the agent was not started with "start")
+#
+# ~/.pi/agent/extensions/handoff-inbox.ts gives the messages to the
+# orchestrator, without showing them in Jeremy's chat.
+set -euo pipefail
+MODEL=${HANDOFF_MODEL:-anthropic/claude-opus-5-6:medium}
+inbox=${XDG_RUNTIME_DIR:-/tmp}/handoff-$(id -u)
+
+usage() { sed -n '5,12p' "$0" | cut -c3- >&2; exit 2; }
+
+case ${1:-} in
+start)
+  [ $# -eq 5 ] || usage
+  : "${REX_BLOCK:?not in Rex}"
+  name=$2 tree=$(realpath -- "$3") file=$(realpath -- "$4") base=$5
+  b=$(rex window new "$name" -c "$tree" --focus=false --json \
+    --env HANDOFF_NAME="$name" --env HANDOFF_TO="$REX_BLOCK" \
+    -- pi --model "$MODEL" --exclude-tools ask_questions "@$file" | jq -er '.block_ids[0]')
+  rex split -b "$b" --split=right -c "$tree" --focus=false --json -- leaf diff --base "$base" >/dev/null
+  echo "$b"
+  ;;
+report)
+  shift
+  name=${HANDOFF_NAME:-} to=${HANDOFF_TO:-}
+  while :; do
+    case ${1:-} in
+    --as) name=$2; shift 2 ;;
+    --to) to=$2; shift 2 ;;
+    *) break ;;
+    esac
+  done
+  [ $# -eq 1 ] && [ -n "$name" ] && [ -n "$to" ] || usage
+  dir=$inbox/${to#block:}
+  mkdir -p -m 700 "$inbox" "$dir"
+  tmp=$(mktemp "$dir/.new-XXXXXX")
+  jq -n --arg from "$name" --arg text "$1" '{from: $from, text: $text}' >"$tmp"
+  mv "$tmp" "$dir/$(date +%s%N).json" # in one step, so nobody reads half a message
+  if [ -e "$dir/listening" ]; then echo "Sent to the orchestrator. Its answer comes as your next message."
+  else echo "Kept for the orchestrator, which gets it when it is back. Do not send it again."; fi
+  ;;
+*) usage ;;
+esac
