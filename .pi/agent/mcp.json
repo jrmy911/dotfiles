@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "todoist": {
+      "url": "https://ai.todoist.net/mcp",
+      "description": "Jeremy's Todoist: read, add, change and complete to-dos"
+    }
+  }
+}
