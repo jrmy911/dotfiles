@@ -64,3 +64,9 @@ But this: `fix: stop everything when you press Ctrl-C twice`, with the body: "Pr
 - Don't pass the agent's `GH_TOKEN` to the tab. I review with my own GitHub login.
 - Close the tab once the pull request is merged or closed.
 - Outside Rex (no `REX_BLOCK`), give me the link instead.
+
+## My morning and dump scripts
+
+- `morning` runs on this server, also when I start it from my laptop. `dump` runs on my work laptop, because Work IQ only works there.
+- The live scripts are in `~/.local/bin` on this server. My laptop's fish function `dump` gets the newest `dump` from there each time it runs, so a broken version reaches my laptop right away. Test before you save.
+- After a change, also copy the script to `~/personal/dotfiles/.local/bin` and commit it there. That repository is public.
