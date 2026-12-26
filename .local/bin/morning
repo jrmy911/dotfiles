@@ -21,6 +21,9 @@
 # "next" means you can do it now, "waiting" means someone else has to move first. A date means that it
 # really has to happen that day. A to-do with "next" and a date is a deadline, so it shows up before its day.
 # Pi also marks items it thinks are blocked; those sink to the bottom of the list.
+# Above the list are the Pi sessions in Rex that wait for you: they ask something, are finished, failed or
+# stopped halfway. "p 1" goes to the first one and "p" looks again. Handoff agents are left out, because
+# they answer to their orchestrator.
 #
 # Safety: during triage Pi runs with --no-tools. The script fetches GitHub text itself and hands it
 # over, so Pi can't run gh, a shell or anything else, and can't post on GitHub. The session you start
@@ -637,12 +640,114 @@ cmd_review() {
   printf '\nReview done.\n'
 }
 
+# ---------------------------------------------------------------- Pi sessions in Rex
+
+SESSIONS='[]'       # the Pi sessions that wait for you, filled by fetch_sessions
+SESSIONS_FAILED=0
+
+# The saved conversation of the Pi process in a pane. Pi tells Rex how to resume it, which has its ID.
+pi_transcript() {   # Rex session, block, process ID
+  local id
+  id=$(rex --timeout 3s block call -s "$1" -b "$2" program_resume_records 2>/dev/null |
+    jq -r --argjson pid "$3" '[.records[] | select(.owner.pid == $pid)][0].command // [] | (index("--session")) as $i | if $i then .[$i + 1] else empty end')
+  [[ -n $id ]] || return 1
+  if [[ -f $id ]]; then echo "$id"; return; fi
+  find "$HOME/.pi/agent/sessions" -name "*_$id.jsonl" -print -quit 2>/dev/null
+}
+
+# Ask Rex what every open Pi is doing. Pi reports this itself, and ~/.pi/agent/extensions/waiting-status.ts
+# adds the questions and leaf reviews that are open.
+fetch_sessions() {
+  local all sid label blocks tabs block tab rec pid state file last topic since rows=''
+  SESSIONS='[]' SESSIONS_FAILED=0
+  all=$(rex --timeout 3s ls --json 2>/dev/null) || { SESSIONS_FAILED=1; return 0; }
+  while IFS=$'\t' read -r sid label; do
+    [[ -n $sid ]] || continue
+    blocks=$(rex --timeout 3s block ls -s "$sid" --json 2>/dev/null) || continue   # closed just now
+    tabs=$(rex --timeout 3s window ls -s "$sid" --json 2>/dev/null) || tabs='{}'
+    while IFS=$'\t' read -r block tab; do
+      [[ -n $block ]] || continue
+      rec=$(rex --timeout 3s block call -s "$sid" -b "$block" program_status 2>/dev/null |
+        jq -c '[.records[] | select(.effective_app == "pi" and .owner != null)]
+          | (map(select(.state == "blocked"))[0] // map(select(.id == null))[0]) // empty')
+      [[ -n $rec ]] || continue
+      pid=$(jq -r .owner.pid <<<"$rec"); state=$(jq -r .state <<<"$rec")
+      # "Finished" stays in Rex after Pi closes, so check that it still runs.
+      [[ $(tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline") == pi\ * ]] || continue
+      grep -qz '^HANDOFF_TO=' "/proc/$pid/environ" 2>/dev/null && continue
+      topic='' since=''
+      case $state in
+        blocked|error|done) file=$(pi_transcript "$sid" "$block" "$pid") ;;
+        idle)
+          # Nothing to do, unless a restart or Escape stopped it before it could answer.
+          file=$(pi_transcript "$sid" "$block" "$pid") && [[ -n $file ]] || continue
+          last=$(tac "$file" | jq -cn 'first(inputs | select(.type == "message") | {t: .timestamp, r: .message.role, s: .message.stopReason})' 2>/dev/null)
+          jq -e '.r == "user" or .r == "toolResult" or .s == "toolUse"' >/dev/null 2>&1 <<<"$last" || continue
+          state=halfway since=$(jq -r .t <<<"$last") ;;
+        *) continue ;;
+      esac
+      # Without a name, your first message says best what the session is about.
+      if [[ -n $file && ! ($state == done && $(jq -r '.msg // ""' <<<"$rec") != "") ]]; then
+        topic=$(jq -rn 'first(inputs | select(.type == "message" and .message.role == "user") | .message.content
+          | if type == "string" then . else ([.[] | select(.type == "text") | .text] | join(" ")) end
+          # An attached file comes before what you typed. Without any text, its name has to do.
+          | (capture("^\\s*<file name=\"(?<f>[^\"]*)\">").f // "" | split("/") | last // "") as $f
+          | gsub("<file name=[\\s\\S]*?</file>"; "") | if test("\\S") then . else $f end | .[:400])' "$file" 2>/dev/null)
+      fi
+      rows+=$(jq -c --arg sid "$sid" --arg block "$block" --arg label "$label" --arg tab "$tab" --arg state "$state" \
+        --arg topic "$topic" --arg since "$since" '
+        def clean: gsub("\\p{Cf}+"; "") | gsub("[\\p{Cc}\\s]+"; " ") | gsub("^ | $"; "") | if length > 70 then .[:69] + "…" else . end;
+        {sid: $sid, block: $block, label: $label, tab: $tab, state: $state, kind: (.kind // ""),
+          text: ((if $state == "halfway" then "" else .msg // "" end) | if . == "" then $topic else . end | clean),
+          since: ((if $since != "" then $since else .updated_at end) | sub("\\.[0-9]+"; "") | fromdate)}' <<<"$rec")$'\n'
+    done < <(jq -r --argjson w "$tabs" '(($w.windows // []) | map({key: .window_id, value: .label}) | from_entries) as $t |
+      .blocks[] | [.block_id, ($t[.window_id // ""] // "")] | @tsv' <<<"$blocks")
+  done < <(jq -r '.sessions[] | [.session_id, .label] | @tsv' <<<"$all")
+  # What stops Pi comes first, then the newest.
+  SESSIONS=$(jq -cs 'sort_by([({"blocked": 0, "error": 1, "halfway": 2}[.state] // 3), -.since])' <<<"$rows")
+}
+
+print_sessions() {   # uses the colors of print_list
+  local n i where what text
+  ((SESSIONS_FAILED)) && printf '%sRex did not answer, so Pi sessions that wait for you are missing here.%s\n\n' "$red" "$off"
+  n=$(jq length <<<"$SESSIONS")
+  ((n > 0)) || return 0
+  printf '%s%s for you in Rex:%s\n\n' "$bold" "$( ((n == 1)) && echo '1 Pi session waits' || echo "$n Pi sessions wait")" "$off"
+  jq -r 'def age: (now - .) as $s | if $s < 3600 then "\($s / 60 | floor)m ago" elif $s < 86400 then "\($s / 3600 | floor)h ago" else "\($s / 86400 | floor)d ago" end;
+    to_entries[] | .value as $v | [(.key + 1 | tostring),
+      ($v.label + (if $v.tab != "" and $v.tab != $v.label and ($v.tab | test("^Window [0-9a-f]{8}$") | not) then " / " + $v.tab else "" end)),
+      ({"error": "stopped with an error", "halfway": "stopped halfway", "done": "finished",
+        "blocked": ({"permission": "needs your approval", "auth": "needs a login"}[$v.kind] // "asks a question")}[$v.state] + " · " + ($v.since | age)),
+      (if $v.text == "" then "-" else $v.text end)] | @tsv' <<<"$SESSIONS" |
+    while IFS=$'\t' read -r i where what text; do
+      printf '%4s) %sPI  %s%s  %s%s%s\n' "p$i" "$purple" "$where" "$off" "$dim" "$what" "$off"
+      [[ $text != - ]] && printf '      %s\n' "$text"
+    done
+  echo
+}
+
+# Put the focus on that pane, and show its session in the Rex app you are looking at.
+go_to_session() {   # number in the list
+  local s sid block label app
+  s=$(jq -c --argjson i "$(($1 - 1))" '.[$i]' <<<"$SESSIONS")
+  sid=$(jq -r .sid <<<"$s"); block=$(jq -r .block <<<"$s"); label=$(jq -r .label <<<"$s")
+  rex focus -s "$sid" "$block" >/dev/null 2>&1 || { echo "That session is gone."; return; }
+  [[ -n ${REX_BLOCK:-} ]] && app=$(rex block call -s "$REX_BLOCK" -b "$REX_BLOCK" size 2>/dev/null | jq -r '.owner // empty')
+  if [[ -n ${app:-} ]] && rex --timeout 5s -C "$app" do session.select session_id="$sid" >/dev/null 2>&1; then
+    echo "Opened session \"$label\"."
+  else
+    echo "Switch to session \"$label\" in Rex. The right pane has the focus."
+  fi
+}
+
 # ---------------------------------------------------------------- picking and starting work
 
 print_list() {
   local bold='' dim='' purple='' red='' off='' color
   if [[ -t 1 ]]; then bold=$'\e[1m'; dim=$'\e[2m'; purple=$'\e[38;5;141m'; red=$'\e[38;5;203m'; off=$'\e[0m'; fi
   build_view
+  fetch_sessions
+  print_sessions
   [[ -f $TODO_FAILED ]] && printf '%sTodoist could not be reached, so your to-dos may be missing or out of date. Try: td auth status, then r.%s\n\n' "$red" "$off"
   printf '%sGood morning. %s items, sorted by value then effort:%s\n\n' "$bold" "$(jq length "$VIEW")" "$off"
   jq -r --arg d "$TODAY" 'to_entries[] | [(.key + 1 | tostring), (.value.kind | ascii_upcase),
@@ -659,7 +764,8 @@ print_list() {
   [[ $(TZ=$TZONE date +%u) == 5 ]] && printf '\n%sIt is Friday. Type v for a short weekly review.%s\n' "$dim" "$off"
   local zz; zz=$(jq length "$SNOOZE")
   (( zz > 0 )) && printf '\n%s%s snoozed (z to see them)%s\n' "$dim" "$zz" "$off"
-  if [[ $(jq -r '.[0].blocked // ""' "$VIEW") == "" ]] && [[ $(jq length "$VIEW") -gt 0 ]]; then
+  if [[ $(jq length "$VIEW") -eq 0 ]]; then return 0; fi
+  if [[ $(jq -r '.[0].blocked // ""' "$VIEW") == "" ]]; then
     printf '\n%sStart with 1 unless something else is on fire.%s\n' "$dim" "$off"
   else
     printf '\n%sEverything left looks blocked. Pick one to nudge, or snooze them.%s\n' "$dim" "$off"
@@ -808,16 +914,20 @@ cmd_pick() {
     refresh_todos
   fi
   offer_inbox
-  if [[ $(jq length "$LIST") -eq 0 && ! -f $TODO_FAILED ]]; then echo "Nothing to do. Enjoy the morning."; return; fi
+  if [[ $(jq length "$LIST") -eq 0 && ! -f $TODO_FAILED ]]; then
+    fetch_sessions
+    if [[ $SESSIONS == '[]' && $SESSIONS_FAILED == 0 ]]; then echo "Nothing to do. Enjoy the morning."; return; fi
+  fi
   print_list
   local n count
   while true; do
     count=$(jq length "$VIEW")
-    printf '\nNumber = start, d 2 = to-do 2 is done, s 2 = snooze item 2, q = quit\n(m = more, i = sort inbox, v = weekly review, z = snoozed, r = rate again): '
+    printf '\nNumber = start, d 2 = to-do 2 is done, s 2 = snooze item 2, p 1 = go to Pi session 1, q = quit\n(p = look for Pi sessions again, m = more, i = sort inbox, v = weekly review, z = snoozed, r = rate again): '
     read -r n || return
     case $n in
       q|Q|'') return ;;
       r|R) rm -f "$LIST"; cmd_triage && print_list ;;
+      p|P) print_list ;;
       m|M) SHOW_ALL=$((1 - SHOW_ALL)); print_list ;;
       i|I) (cmd_inbox); refresh_todos; echo; print_list ;;
       v|V) (cmd_review); refresh_todos; echo; print_list ;;
@@ -834,11 +944,15 @@ cmd_pick() {
         n=${n#[sS]}; n=${n# }
         if (( n < 1 || n > count )); then echo "No item $n."; continue; fi
         ask_snooze "$n"; echo; print_list ;;
+      [pP]\ [0-9]*|[pP][0-9]*)
+        n=${n#[pP]}; n=${n# }
+        if [[ ! $n =~ ^[1-9][0-9]*$ ]] || (( n > $(jq length <<<"$SESSIONS") )); then echo "No Pi session $n."; continue; fi
+        go_to_session "$n" ;;
       [dD]\ [0-9]*|[dD][0-9]*)
         n=${n#[dD]}; n=${n# }
         if [[ ! $n =~ ^[1-9][0-9]*$ ]] || (( n > count )); then echo "No item $n."; continue; fi
         finish_todo "$n" && { echo; print_list; } ;;
-      *[!0-9]*) echo "Type a number, or s or d and a number." ;;
+      *[!0-9]*) echo "Type a number, or s, d or p and a number." ;;
       *)
         if (( n < 1 || n > count )); then echo "No item $n."; continue; fi
         show_item "$n"
@@ -863,7 +977,9 @@ cmd_open() {
   rex new morning -c "$HOME" --window Morning -- bash -c '"$0"; exec "${SHELL:-bash}"' "$(readlink -f "$0")" >/dev/null || die "could not open Rex session"
   if [[ -n ${MORNING_NTFY_URL:-} && -f $LIST ]]; then
     build_view >/dev/null
-    curl -fsS -H 'Title: Morning' -d "$(jq length "$VIEW") items sorted. Open Rex, pick one." "$MORNING_NTFY_URL" >/dev/null || true
+    fetch_sessions
+    local waiting; waiting=$(jq length <<<"$SESSIONS")
+    curl -fsS -H 'Title: Morning' -d "$(jq length "$VIEW") items sorted$( ((waiting > 0)) && echo ", Pi sessions waiting for you: $waiting"). Open Rex, pick one." "$MORNING_NTFY_URL" >/dev/null || true
   fi
 }
 
@@ -951,6 +1067,6 @@ case ${1:-} in
   review)            cmd_review ;;
   snoozed)           list_snoozed || true ;;
   unsnooze)          [[ -n ${2:-} ]] || die "usage: morning unsnooze owner/repo#12"; unsnooze_item "$2" ;;
-  -h|--help|help)    sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help)    sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)                 die "unknown command $1 (try: morning --help)" ;;
 esac
