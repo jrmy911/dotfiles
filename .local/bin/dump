@@ -16,6 +16,7 @@
 #             on that day, or already before it when the date is a deadline
 #   waiting   someone else has to move first
 #   someday   an idea without a promise, only shown in `morning review`
+# To-dos are written in Dutch, also when the text is in English. A thought you type yourself stays as it is.
 # To-dos without a project stay in the inbox, and `morning` helps you sort those.
 #
 # Safety: Pi runs with --no-tools and only returns a list. This script adds what you chose, so text in
@@ -46,14 +47,14 @@ Reply with ONE JSON object and nothing else, in this shape:
 
 Rules:
 - kind "next": things Jeremy has to do himself: he promised it, somebody asked him, or he wrote it down for himself. The title is one small, concrete action. When it takes several steps, give only the first one.
-- kind "waiting": something another person promised to Jeremy or owes him, so that he can follow it up. Start the title with the name, e.g. "Lisa: send the budget". Leave out what other people do for each other.
+- kind "waiting": something another person promised to Jeremy or owes him, so that he can follow it up. Start the title with the name, e.g. "Lisa: budget opsturen". Leave out what other people do for each other.
 - kind "someday": an idea or wish of Jeremy himself without a promise, e.g. "maybe", "one day", "would be nice".
 - Leave out news, newsletters, advertising and things that are already done.
 - due: only when the text gives or clearly implies a date. Work it out from the date of the message, or from today when there is none. Never guess.
 - by: true when due is a deadline and he can do it earlier ("by friday", "before the 10th"). False when it can only happen on that day.
 - project: Work for anything about his job, Personal for his private life, unless another project fits better. Leave it empty only when you cannot tell.
-- Write the title in the language of the text. Merge duplicates.
-- Leave out anything that is already in the list of known to-dos, also when it is worded differently.
+- Write the title and the source in Dutch, also when the text is in English. Keep names, product names and technical terms as they are. Merge duplicates.
+- Leave out anything that is already in the list of known to-dos, also when it is worded differently or in another language.
 - No to-dos? Reply {"todos":[]}'
 
 # ---------------------------------------------------------------- where the text comes from
@@ -164,7 +165,7 @@ add_todos() {   # numbers
     project=$(list_name "$kind" "$(jq -r .project <<<"$todo")")
     args=(--content="$title" --json)
     [[ -n $due ]] && args+=(--due="$due")
-    [[ -n $source ]] && args+=(--description="From: $source")
+    [[ -n $source ]] && args+=(--description="Van: $source")
     # A date already brings a to-do back on its day. Without a date, or with a deadline, it has to show up earlier.
     case $kind in
       next) [[ -z $due || $(jq -r .by <<<"$todo") == true ]] && args+=(--labels=next) ;;
@@ -199,7 +200,7 @@ remember() {
 # ---------------------------------------------------------------- main
 
 case ${1:-} in
-  -h|--help|help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
+  -h|--help|help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
 esac
 
 # Words instead of a file: one thought, straight to the inbox. `morning` helps to sort it later.
