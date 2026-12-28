@@ -65,6 +65,13 @@ But this: `fix: stop everything when you press Ctrl-C twice`, with the body: "Pr
 - Close the tab once the pull request is merged or closed.
 - Outside Rex (no `REX_BLOCK`), give me the link instead.
 
+## To-dos in Todoist
+
+- Write my to-dos in Dutch: the title, the description, subtasks and comments. This also goes when we talk in English or the work itself is in English.
+- Keep names, commands, paths, labels and technical terms as they are, such as spec, branch or registry. Leave quotes from others in their own language.
+- If you change a to-do that is still in English, translate it too.
+- Leave the CKA to-dos in English, because they come from my English study plan. Don't translate what I typed myself.
+
 ## My morning and dump scripts
 
 - `morning` runs on this server, also when I start it from my laptop. `dump` runs on my work laptop, because Work IQ only works there.
