@@ -17,9 +17,9 @@
 # to-do 2 as done in Todoist. To-dos are the Todoist tasks that are due today or overdue, plus the best
 # few with the label "next" ("m" shows the others). Snoozing one only hides it here. Its date in Todoist
 # stays the same. Use `dump` to add to-dos.
-# To-dos follow GTD: new ones land in the Todoist inbox and get sorted into Work, Personal or Someday.
-# "next" means you can do it now, "waiting" means someone else has to move first. A date means that it
-# really has to happen that day. A to-do with "next" and a date is a deadline, so it shows up before its day.
+# To-dos follow GTD: new ones land in the Todoist inbox and get sorted into Work or Personal.
+# The labels: "next" you can do now, "waiting" needs someone else first, "someday" is an idea for the weekly
+# review. A date means that it really has to happen that day, or with "next" that it is a deadline.
 # Pi also marks items it thinks are blocked; those sink to the bottom of the list.
 # Above the list are the Pi sessions in Rex that wait for you: they ask something, are finished, failed or
 # stopped halfway. "p 1" goes to the first one and "p" looks again. Handoff agents are left out, because
@@ -102,7 +102,7 @@ fetch_todos() {
   jq -c --arg d "$TODAY" '
     def has($l): .labels | index($l) != null;
     .[] | (if .date != "" and .date <= $d then "due"
-           elif has("next") and (has("waiting") | not) and .project != "Someday" then "next" else "" end) as $when |
+           elif has("next") and (has("waiting") | not) and (has("someday") | not) then "next" else "" end) as $when |
     select($when != "") |
     {kind: "todo", repo: "todoist/task", number: .id, title: .content, url, updatedAt: "",
       project, description: (.description // ""), due: .date, when: $when,
@@ -398,9 +398,9 @@ ask_next_step() {   # id of the finished task, as it still is in $TASKS
   if [[ -n $parent ]]; then
     where=(--parent="id:$parent")
     open_step=$(jq -c --arg id "$1" --arg p "$parent" 'map(select(.parentId == $p and .id != $id))
-      | (map(select(.date != "" or (.labels - ["next", "waiting"]) != .labels))[0] // .[0]) // empty' "$TASKS")
+      | (map(select(.date != "" or (.labels - ["next", "waiting"]) != .labels))[0] // map(select(.labels | index("someday") | not))[0] // .[0]) // empty' "$TASKS")
     if [[ -n $open_step ]]; then
-      if jq -e '.date == "" and (.labels - ["next", "waiting"]) == .labels' >/dev/null <<<"$open_step"; then
+      if jq -e '.date == "" and (.labels - ["next", "waiting", "someday"]) == .labels' >/dev/null <<<"$open_step"; then
         label_task "$open_step" next && echo "Next step: $(jq -r .content <<<"$open_step")"
       fi
       refresh_todos; return 0
@@ -468,10 +468,10 @@ suggest_inbox() {   # JSON list of tasks
 
 project_id() { jq -r --arg p "$1" '.results[] | select(.name == $p) | .id' <<<"$PROJECT_LIST"; }
 
-# Give a task the label next or waiting, or neither, and leave its other labels alone.
-label_task() {   # task (JSON) next|waiting|none [more td options]
+# Give a task the label next, waiting or someday, or none of them, and leave its other labels alone.
+label_task() {   # task (JSON) next|waiting|someday|none [more td options]
   local labels args
-  labels=$(jq -r --arg k "$2" '(.labels - ["next", "waiting"]) + (if $k == "none" then [] else [$k] end) | join(",")' <<<"$1")
+  labels=$(jq -r --arg k "$2" '(.labels - ["next", "waiting", "someday"]) + (if $k == "none" then [] else [$k] end) | join(",")' <<<"$1")
   if [[ -n $labels ]]; then args=(--labels="$labels"); else args=(--no-labels); fi
   td task update "id:$(jq -r .id <<<"$1")" "${args[@]}" "${@:3}" >/dev/null
 }
@@ -486,7 +486,7 @@ move_task() {   # id, project name
 apply_sorted() {   # task (JSON) title goal list kind due by
   local task=$1 title=$2 goal=$3 list=$4 kind=$5 due=$6 id old note label=$5 args=() step=()
   id=$(jq -r .id <<<"$task"); old=$(jq -r .content <<<"$task"); note=$(jq -r '.description // ""' <<<"$task")
-  [[ $kind == someday ]] && { label=none; list=Someday; goal=''; due=''; }
+  [[ $kind == someday ]] && { goal=''; due=''; }
   # A date already brings it back on its day. Only a deadline has to show up earlier.
   [[ $kind == next && -n $due && $7 != true ]] && label=none
   [[ ${goal:-$title} != "$old" ]] && args+=(--description="${note:+$note$'\n'}You wrote: $old")
@@ -520,8 +520,8 @@ sort_inbox() {
     [[ -n $d ]] && due=$d   # your own date wins
     while true; do
       printf '\n%s%s/%s%s  %s%s%s\n  ->  %s%s%s\n      %s%s%s%s\n' "$dim" "$((i + 1))" "$total" "$off" "$dim" "$(jq -r .content <<<"$task")" "$off" \
-        "$bold" "$title" "$off" "$red" "$([[ $kind == someday ]] && echo Someday || echo "$list")" "$off" \
-        "$dim$([[ $kind != someday ]] && echo " · $kind")${due:+ · $([[ $by == true ]] && echo by || echo on) $(nice_date "$due")}${goal:+ · first step of: $goal}$off"
+        "$bold" "$title" "$off" "$red" "$list" "$off" \
+        "$dim · $kind${due:+ · $([[ $by == true ]] && echo by || echo on) $(nice_date "$due")}${goal:+ · first step of: $goal}$off"
       printf 'Enter = ok, e = edit, s = someday, d = already done, x = throw away, l = later, q = stop: '
       read -r answer || return "$changed"
       case $answer in
@@ -592,13 +592,13 @@ cmd_review() {
     . as $all |
     def has($l): .labels | index($l) != null;
     def moving: .date != "" or has("next") or has("waiting");
-    [.[] | select(.project != "Inbox" and .project != "Someday") | . as $t |
+    [.[] | select(.project != "Inbox" and (has("someday") | not)) | . as $t |
       if has("waiting") then . + {why: "waiting", order: 0}
       elif .parentId == null and (moving | not) and ([$all[] | select(.parentId == $t.id) | select(moving)] | length == 0)
         then . + {why: "stuck", order: 1, child: ([$all[] | select(.parentId == $t.id)][0])}
       elif has("next") and .date == "" and .addedAt[:10] < $old then . + {why: "old", order: 2}
       else empty end]
-    + ([.[] | select(.project == "Someday" and .parentId == null)] | length as $n
+    + ([.[] | select(.project != "Inbox" and has("someday"))] | length as $n
        | [range(0; [3, $n] | min) as $k | .[($seed + $k) % $n] + {why: "idea", order: 3}])
     | sort_by(.order)' "$TASKS")
   total=$(jq length <<<"$rows")
@@ -614,7 +614,7 @@ cmd_review() {
         if [[ -n $child ]]; then echo "     $list · no next step. The first open one: $(jq -r .content <<<"$child")"
         else echo "     $list · stuck, because it has no date and is not next"; fi ;;
       old) echo "     $list · next since $(nice_date "$(jq -r '.addedAt[:10]' <<<"$row")"). Still true?" ;;
-      idea) echo "     Someday · an idea. Does it want to happen now?" ;;
+      idea) echo "     $list · an idea. Does it want to happen now?" ;;
     esac
     while true; do
       printf 'Enter = %s, n = next, w = waiting, s = someday, d = done, x = throw away, q = stop: ' "$def"
@@ -623,12 +623,8 @@ cmd_review() {
       case $answer in
         '') ;;
         [nNwW])
-          if [[ $why == idea ]]; then
-            printf 'Work or Personal? [p] '; read -r list || return 0
-            [[ $list == [wW]* ]] && list=Work || list=Personal
-            move_task "$id" "$list"
-          fi && label_task "${child:-$row}" "$([[ $answer == [wW] ]] && echo waiting || echo next)" || echo "Todoist did not accept that." ;;
-        [sS]) { label_task "$row" none && move_task "$id" Someday; } || echo "Todoist did not accept that." ;;
+          label_task "${child:-$row}" "$([[ $answer == [wW] ]] && echo waiting || echo next)" || echo "Todoist did not accept that." ;;
+        [sS]) label_task "$row" someday || echo "Todoist did not accept that." ;;
         [dD]) td task complete "id:$id" >/dev/null || echo "Todoist did not accept that." ;;
         [xX]) td task delete "id:$id" --yes >/dev/null || echo "Todoist did not accept that." ;;
         [qQ]) echo "Good enough. The rest comes back next time."; return 0 ;;
