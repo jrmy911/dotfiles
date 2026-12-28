@@ -15,7 +15,7 @@
 #   next      you can do it now. `morning` shows the best few. With a date it shows up
 #             on that day, or already before it when the date is a deadline
 #   waiting   someone else has to move first
-#   someday   an idea without a promise, only shown in `morning review`
+#   someday   an idea without a promise. It gets the label someday
 # To-dos are written in Dutch, also when the text is in English. A thought you type yourself stays as it is.
 # To-dos without a project stay in the inbox, and `morning` helps you sort those.
 #
@@ -95,7 +95,7 @@ find_todos() {   # text, known to-dos (JSON list of titles)
   local out
   out=$({
     printf '%s\n\ntoday: %s\nprojects: %s\nknown to-dos: %s\n\n<text>\n' "$PROMPT" \
-      "$(TZ=$TZONE LC_ALL=C date '+%A %F')" "$(jq -c 'map(.name) - ["Inbox", "Someday"]' <<<"$PROJECTS")" "$2"
+      "$(TZ=$TZONE LC_ALL=C date '+%A %F')" "$(jq -c 'map(.name) - ["Inbox"]' <<<"$PROJECTS")" "$2"
     printf '%s\n</text>\n' "$1"
   } | timeout 300 pi -p --model "$MODEL" --no-tools --no-session --no-context-files --no-skills \
         --no-prompt-templates --no-mcp --no-extensions) || return 1
@@ -121,11 +121,10 @@ print_todos() {
   printf '\n%sFound %s:%s\n\n' "$bold" "$(count_text "$(jq length <<<"$TODOS")")" "$off"
   while IFS=$'\x1f' read -r i title due by project kind source; do
     printf '%3s) %s\n     %s%s%s · %s%s%s\n' "$i" "$title" \
-      "$red" "$(list_name "$kind" "$project")" "$off" "$dim" "$kind · $([[ -n $due ]] && { [[ $by == true ]] && echo 'by ' || echo 'on '; })$(nice_date "$due")${source:+ · from: $source}" "$off"
+      "$red" "${project:-Inbox}" "$off" "$dim" "$kind · $([[ -n $due ]] && { [[ $by == true ]] && echo 'by ' || echo 'on '; })$(nice_date "$due")${source:+ · from: $source}" "$off"
   done < <(jq -r 'to_entries[] | [(.key + 1 | tostring), .value.title, .value.due, (.value.by | tostring), .value.project, .value.kind, .value.source] | join("\u001f")' <<<"$TODOS")
 }
 
-list_name() { if [[ $1 == someday ]]; then echo Someday; else echo "${2:-Inbox}"; fi; }   # kind project
 count_text() { if [[ $1 == 1 ]]; then echo "1 to-do"; else echo "$1 to-dos"; fi; }
 nice_date() { if [[ -z $1 ]]; then echo "no date"; else LC_ALL=C date -d "$1" '+%a %-d %b' 2>/dev/null || echo "$1"; fi; }
 
@@ -140,9 +139,7 @@ edit_todo() {   # number
   if [[ $due == by\ * ]]; then by=true due=${due#by }; else by=false; fi
   read -r -e -i "$kind" -p 'next, waiting or someday: ' kind <&3 || return
   case $kind in next|waiting|someday) ;; *) echo "Type next, waiting or someday. Nothing changed."; return ;; esac
-  if [[ $kind != someday ]]; then
-    read -r -e -i "$project" -p 'Project (empty for Inbox): ' project <&3 || return
-  fi
+  read -r -e -i "$project" -p 'Project (empty for Inbox): ' project <&3 || return
   [[ -n ${title// /} ]] || { echo "A to-do needs a title. Nothing changed."; return; }
   if [[ -n $due ]]; then
     d=$(TZ=$TZONE date -d "$due" +%F 2>/dev/null) || { echo "Didn't understand the date \"$due\". Nothing changed."; return; }
@@ -162,14 +159,14 @@ add_todos() {   # numbers
     todo=$(jq -c ".[$((n - 1))]" <<<"$TODOS")
     title=$(jq -r .title <<<"$todo"); due=$(jq -r .due <<<"$todo")
     kind=$(jq -r .kind <<<"$todo"); source=$(jq -r .source <<<"$todo")
-    project=$(list_name "$kind" "$(jq -r .project <<<"$todo")")
+    project=$(jq -r 'if .project == "" then "Inbox" else .project end' <<<"$todo")
     args=(--content="$title" --json)
     [[ -n $due ]] && args+=(--due="$due")
     [[ -n $source ]] && args+=(--description="Van: $source")
     # A date already brings a to-do back on its day. Without a date, or with a deadline, it has to show up earlier.
     case $kind in
       next) [[ -z $due || $(jq -r .by <<<"$todo") == true ]] && args+=(--labels=next) ;;
-      waiting) args+=(--labels=waiting) ;;
+      waiting|someday) args+=(--labels="$kind") ;;
     esac
     if [[ $project != Inbox ]]; then
       pid=$(jq -r --arg p "$project" 'map(select(.name == $p))[0].id // empty' <<<"$PROJECTS")
