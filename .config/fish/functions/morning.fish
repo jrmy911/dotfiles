@@ -5,5 +5,5 @@ function morning
         set host 192.168.1.174
     end
     # HostKeyAlias: both addresses are the same Pi, so check them against one known_hosts entry.
-    ssh -t -o HostKeyAlias=arch-pi.netbird.cloud -i $HOME/.ssh/jrmy911 jrmy911@$host "PATH=\$HOME/.local/bin:\$PATH morning $argv"
+    ssh -t -o HostKeyAlias=arch-pi.netbird.cloud -i $HOME/.ssh/jrmy jrmy911@$host "PATH=\$HOME/.local/bin:\$PATH morning $argv"
 end
