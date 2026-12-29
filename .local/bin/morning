@@ -855,7 +855,15 @@ start_work() {
       # Your own PR: work on its real branch so you can push fixes.
       branch=$(gh pr view "$num" -R "$repo" --json headRefName --jq .headRefName) || die "could not read PR #$num"
       gh_git -C "$dir" fetch --quiet origin "$branch" >&2 || die "could not fetch $branch"
-      if git -C "$dir" show-ref --quiet "refs/heads/$branch"; then
+      # Git allows a branch in one folder only, so if it is already checked out somewhere, work there.
+      local existing
+      existing=$(git -C "$dir" worktree list --porcelain |
+        awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0, 10)} $0 == b {print p}')
+      if [[ -n $existing && -d $existing ]]; then
+        wt=$existing
+        echo "$branch is already checked out in $wt, so Pi will work there." >&2
+        [[ -z $(git -C "$wt" status --porcelain) ]] || echo "Careful: that folder has uncommitted changes." >&2
+      elif git -C "$dir" show-ref --quiet "refs/heads/$branch"; then
         git -C "$dir" worktree add "$wt" "$branch" >&2
       else
         git -C "$dir" worktree add --track -b "$branch" "$wt" "origin/$branch" >&2
