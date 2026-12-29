@@ -30,7 +30,7 @@
 # from the list has all of Pi's tools, so it can open files and diffs in leaf, use Rex and hand you its
 # plan for review. It is only told, not forced, to change and post nothing before you approve, and to
 # treat GitHub text as data. Be careful with items written by strangers. To-dos can come from work email
-# and calls, so Pi always uses your GitHub Copilot licence for them (see DUMP_MODEL).
+# and calls. Pi reads them with your own Anthropic account (see DUMP_MODEL).
 #
 # Settings (environment variables):
 #   MORNING_WORK_DIR      where repos of other owners are cloned        (default ~/work)
@@ -42,7 +42,7 @@
 #   MORNING_NEXT          how many next to-dos the list shows            (default 3)
 #   MORNING_NTFY_URL      optional ntfy topic URL for an 08:30 push with the item count
 #   MORNING_PI_ARGS       extra arguments for every Pi call about GitHub, e.g. "--model sonnet"
-#   DUMP_MODEL            model for to-dos       (default github-copilot/claude-sonnet-5.5)
+#   DUMP_MODEL            model for to-dos       (default anthropic/claude-opus-5-6)
 
 set -uo pipefail
 
@@ -61,7 +61,7 @@ DIGEST=$STATE/$TODAY.md
 TASKS=$STATE/tasks.json              # every open Todoist task, as last fetched
 SUGGESTED=$STATE/inbox.json          # Pi's suggestions for the Todoist inbox
 TODO_FAILED=$STATE/todoist-failed   # exists when the last triage could not reach Todoist
-TODO_MODEL=${DUMP_MODEL:-github-copilot/claude-sonnet-5.5}
+TODO_MODEL=${DUMP_MODEL:-anthropic/claude-opus-5-6}
 read -r -a PI_EXTRA <<<"${MORNING_PI_ARGS:-}"
 
 die() { printf 'morning: %s\n' "$*" >&2; exit 1; }
@@ -798,7 +798,7 @@ repo_dir() {
   echo "$base/$name"
 }
 
-# A to-do has no repository, so Pi starts in your home folder, always with the Copilot licence.
+# A to-do has no repository, so Pi starts in your home folder, always with the to-do model.
 start_todo() {   # item
   local item=$1 title id ctxfile label created sid
   title=$(jq -r .title <<<"$item"); id=$(jq -r .number <<<"$item")
