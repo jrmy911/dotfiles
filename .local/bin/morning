@@ -777,6 +777,20 @@ show_item() {
     "what:  \(.summary)", "why:   \(.why)", "first: \(.first_step)\n"' "$VIEW"
 }
 
+# Git with gh's login for everything on GitHub, also for clones that use SSH. It never asks for a password.
+gh_git() {
+  GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+    -c 'url.https://github.com/.insteadOf=git@github.com:' -c 'url.https://github.com/.insteadOf=ssh://git@github.com/' "$@"
+}
+
+# Save gh's login in a clone that uses HTTPS, so a later push works too. Set per repo, not globally.
+save_gh_login() {   # clone
+  [[ $(git -C "$1" remote get-url origin) == https://*github.com/* ]] || return 0
+  git -C "$1" config --local --get-regexp '^credential\..*helper$' >/dev/null && return 0   # keep what is there
+  git -C "$1" config --local --add credential.https://github.com.helper ''
+  git -C "$1" config --local --add credential.https://github.com.helper '!gh auth git-credential'
+}
+
 repo_dir() {
   local repo=$1 owner=${1%%/*} name=${1##*/} me base
   me=$(gh api user --jq .login 2>/dev/null)
@@ -787,14 +801,12 @@ repo_dir() {
     while read -r d; do
       [[ -d $d/.git ]] && git -C "$d" remote get-url origin 2>/dev/null | grep -qi "[:/]$repo\(\.git\)\?$" && { echo "$d"; break; }
     done)
-  if [[ -n $found ]]; then echo "$found"; return; fi
+  if [[ -n $found ]]; then save_gh_login "$found"; echo "$found"; return; fi
   mkdir -p "$base"
   echo "Cloning $repo into $base/$name..." >&2
-  # HTTPS with gh's login, so it works without a forwarded SSH agent. Set per repo, not globally.
-  git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-    clone "https://github.com/$repo.git" "$base/$name" >&2 || return 1
-  git -C "$base/$name" config --local --add credential.https://github.com.helper ''
-  git -C "$base/$name" config --local --add credential.https://github.com.helper '!gh auth git-credential'
+  # HTTPS with gh's login, so it works without a forwarded SSH agent.
+  gh_git clone "https://github.com/$repo.git" "$base/$name" >&2 || return 1
+  save_gh_login "$base/$name"
   echo "$base/$name"
 }
 
@@ -829,7 +841,7 @@ start_work() {
   url=$(jq -r .url <<<"$item")
 
   dir=$(repo_dir "$repo") || die "could not clone $repo"
-  git -C "$dir" fetch --quiet origin || true
+  gh_git -C "$dir" fetch --quiet origin || true
   wt=$dir/.worktrees/$kind-$num
   if [[ ! -d $wt ]]; then
     mkdir -p "$dir/.worktrees"
@@ -842,7 +854,7 @@ start_work() {
     elif [[ $kind == pr ]]; then
       # Your own PR: work on its real branch so you can push fixes.
       branch=$(gh pr view "$num" -R "$repo" --json headRefName --jq .headRefName) || die "could not read PR #$num"
-      git -C "$dir" fetch --quiet origin "$branch" >&2 || die "could not fetch $branch"
+      gh_git -C "$dir" fetch --quiet origin "$branch" >&2 || die "could not fetch $branch"
       if git -C "$dir" show-ref --quiet "refs/heads/$branch"; then
         git -C "$dir" worktree add "$wt" "$branch" >&2
       else
@@ -850,7 +862,7 @@ start_work() {
       fi || die "could not create worktree (is $branch checked out elsewhere?)"
     else
       # Someone else's PR, maybe from a fork: GitHub's pull/N/head works for both.
-      git -C "$dir" fetch --quiet origin "pull/$num/head" >&2 || die "could not fetch PR #$num"
+      gh_git -C "$dir" fetch --quiet origin "pull/$num/head" >&2 || die "could not fetch PR #$num"
       git -C "$dir" worktree add --detach "$wt" FETCH_HEAD >&2 || die "could not create worktree"
     fi
   fi
