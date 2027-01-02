@@ -148,7 +148,7 @@ export default function (pi: ExtensionAPI) {
     ctx.ui.setHeader((_tui, theme) => ({
       render: (width) => [
         truncateToWidth(LOGO_LINES[0] + "  " + theme.bold(theme.fg("accent", "pi")) + theme.fg("muted", ` v${VERSION}`), width),
-        truncateToWidth(LOGO_LINES[1] + "  " + theme.fg("dim", "Run /help for commands · /spinner to change the spinner"), width),
+        truncateToWidth(LOGO_LINES[1], width),
       ],
       invalidate() {},
     }));
